@@ -29,6 +29,46 @@ def generate_password():
 # ---------------------------- SAVE PASSWORD ------------------------------- #
 DEFAULT_EMAIL = "test@test.com"
 
+import re
+
+def normalize_site(site: str) -> str:
+    site = site.strip().lower()
+    site = re.sub(r"^https?://", "", site)  # remove http:// or https://
+    site = site.removeprefix("www.")        # remove leading www.
+    site = site.rstrip("/")                 # remove trailing slash
+    return site
+
+
+def find_password():
+    website = normalize_site(entries["website"].get()) # Only grab the website input
+
+    try:
+        with open("data.json", "r") as file:
+            data = json.load(file)   # Load current JSON data
+    except FileNotFoundError:
+        messagebox.showwarning(title="File Not Found", message="No Password Found")
+        return
+    except json.JSONDecodeError:
+        messagebox.showwarning(title="Error", message="Password File is corrupted")
+
+    else:
+        if website in data:
+            email = data[website]["email"]
+            password = data[website]["password"]
+
+            # Clear the password field first
+            entries["password"].delete(0, "end")
+            entries["password"].insert(0, password)
+
+            # Also show email in its entry
+            entries["email"].delete(0, "end")
+            entries["email"].insert(0, email)
+
+            # Copy password to clipboard
+            pyperclip.copy(password)
+        else:
+            messagebox.showwarning(title="Not Found", message=f"No details for {website} exist.")
+
 
 def save():
     # Get all current inputs
@@ -114,7 +154,7 @@ btn_style = {
     "highlightthickness": 1,
     "highlightbackground": "#ccc",
     "highlightcolor": "#ccc",
-    "padx": 4,   # smaller horizontal padding
+    "padx": 2,   # smaller horizontal padding
     "pady": 2    # smaller vertical padding
 }
 
@@ -137,7 +177,7 @@ password.grid(column=0, row=3)
 
 # Entry
 
-web_input = Entry(width=35)
+web_input = Entry(width=21)
 web_input.grid(column=1, row=1, columnspan=2, sticky="ew")
 web_input.focus()
 
@@ -160,6 +200,9 @@ entries = {
 
 gen_pass = Button(text="Generate Password", **btn_style, command=generate_password)
 gen_pass.grid(column=2, row=3, sticky="ew", padx=1)
+
+search = Button(text="Search", **btn_style, command=find_password)
+search.grid(column=2, row=1, sticky="ew", padx=1)
 
 add_pass = Button(text="Add", **btn_style, command=save)
 add_pass.grid(column=1, row=4, columnspan=2, sticky="ew")

@@ -2,5 +2,9 @@
     "meta": {
         "email": "meta@test.com",
         "password": "x*o2#iywU*P0y"
+    },
+    "twitter": {
+        "email": "test@twitter.com",
+        "password": "e(pFMz8NIK7#1F"
     }
 }
