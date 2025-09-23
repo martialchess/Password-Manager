@@ -1,9 +1,9 @@
 from tkinter import *
-from tkinter import ttk
 from tkinter import messagebox
 from random import choice, randint, shuffle
 import string
 import pyperclip
+import json
 # ---------------------------- PASSWORD GENERATOR ------------------------------- #
 def generate_password():
     letters = string.ascii_letters
@@ -35,54 +35,61 @@ def save():
     data = {key: entry.get() for key, entry in entries.items()}
     
     # Validation
-    # Option A: Skip saving if website or password is empty
-    # if not data["website"] or not data["password"]:
-    #     messagebox.showwarning(title="Input Error", message="Message, Email and Password fields cannot be empty\n" "Please Retry")
-
-    # Option B: Dynamic Warning
     missing_fields = [field for field, value in data.items() if not value]
-
     if missing_fields:
-         # Convert internal keys to user-friendly labels
-         field_labels = {
-              "website": "Website",
-              "email": "Email/Username",
-              "password": "Password"
-         }
-
-         #Build the message dynamically
-         msg = "The following field(s) cannot be empty:\n" + "\n".join(
-              f"- {field_labels[field]}" for field in missing_fields
-         )
-         messagebox.showwarning(title="Input Error", message=msg)
-         return # Stop here if something is missing
+        field_labels = {
+            "website": "Website",
+            "email": "Email/Username",
+            "password": "Password"
+        }
+        msg = "The following field(s) cannot be empty:\n" + "\n".join(
+            f"- {field_labels[field]}" for field in missing_fields
+        )
+        messagebox.showwarning(title="Input Error", message=msg)
+        return
 
     # Confirmation
     ok_to_save = messagebox.askokcancel(
         title=data["website"], 
         message=f"These are the details entered: \n" 
-                f"Email: {data["email"]} \n"
-                f"Password: {data["password"]} \n\n" 
+                f"Email: {data['email']} \n"
+                f"Password: {data['password']} \n\n" 
                 "Is it ok to save?"
     )
-    
     if not ok_to_save:
-            return # cancel if user says no
+        return
 
-    # Open the file in append mode and write the data
-    with open("data.txt", "a") as file:
-        file.write(f'{data["website"]} | {data["email"]} | {data["password"]}\n')
-    # for entry in entries.values():
-    #     entry.delete(0, "end")
-    # Clear website and password fields
+    # ---------------- JSON HANDLING ---------------- #
+    new_data = {
+        data["website"]: {
+            "email": data["email"],
+            "password": data["password"]
+        }
+    }
+
+    try:
+        with open("data.json", "r") as file:
+            existing_data = json.load(file)   # Load current JSON data
+    except FileNotFoundError:
+        existing_data = {}   # If no file exists, start fresh
+    except json.JSONDecodeError:
+        existing_data = {}   # If file is empty or corrupted, reset
+
+    # Update existing data with the new entry
+    existing_data.update(new_data)
+
+    # Save updated data back to file
+    with open("data.json", "w") as file:
+        json.dump(existing_data, file, indent=4)
+
+    # ---------------- CLEANUP ---------------- #
     entries["website"].delete(0, "end")
     entries["password"].delete(0, "end")
-
-    # Reset email field to default
     entries["email"].delete(0, "end")
     entries["email"].insert(0, DEFAULT_EMAIL)
 
-    return data
+    return new_data
+
 
 
 
