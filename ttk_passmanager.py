@@ -4,6 +4,19 @@ from tkinter import messagebox
 from random import choice, randint, shuffle
 import string
 import pyperclip
+import json
+import re
+
+# ---------------------------- CONSTANTS ------------------------------- #
+DEFAULT_EMAIL = "test@test.com"
+
+# ---------------------------- HELPERS ------------------------------- #
+def normalize_site(site: str) -> str:
+    site = site.strip().lower()
+    site = re.sub(r"^https?://", "", site)  # remove http(s)://
+    site = site.removeprefix("www.")        # remove leading www.
+    site = site.rstrip("/")                 # remove trailing slash
+    return site
 
 # ---------------------------- PASSWORD GENERATOR ------------------------------- #
 def generate_password():
@@ -11,67 +24,88 @@ def generate_password():
     numbers = string.digits
     symbols = "!#$%&()*+"
 
-    # Build the password parts using comprehensions
     password_list = (
-         [choice(letters) for _ in range(randint(8, 10))]
-         + [choice(symbols) for _ in range(randint(2, 4))]
-         + [choice(numbers) for _ in range(randint(2, 4))]
+        [choice(letters) for _ in range(randint(8, 10))]
+        + [choice(symbols) for _ in range(randint(2, 4))]
+        + [choice(numbers) for _ in range(randint(2, 4))]
     )
-
     shuffle(password_list)
     password = "".join(password_list)
 
-    # Auto populate the password entry field
     entries["password"].delete(0, END)
     entries["password"].insert(0, password)
-
-    # Save it to clipboard
     pyperclip.copy(password)
 
-# ---------------------------- SAVE PASSWORD ------------------------------- #
-DEFAULT_EMAIL = "test@test.com"
+# ---------------------------- FIND PASSWORD ------------------------------- #
+def find_password():
+    website = normalize_site(entries["website"].get())
 
+    try:
+        with open("data.json", "r") as file:
+            data = json.load(file)
+    except FileNotFoundError:
+        messagebox.showwarning("Not Found", "No password file found yet.")
+        return
+    except json.JSONDecodeError:
+        messagebox.showwarning("Error", "Password file is corrupted.")
+        return
+
+    if website in data:
+        email = data[website]["email"]
+        password = data[website]["password"]
+
+        entries["email"].delete(0, END)
+        entries["email"].insert(0, email)
+
+        entries["password"].delete(0, END)
+        entries["password"].insert(0, password)
+
+        pyperclip.copy(password)
+    else:
+        messagebox.showwarning("Not Found", f"No details for {website} exist.")
+
+# ---------------------------- SAVE PASSWORD ------------------------------- #
 def save():
-    # Get all current inputs
     data = {key: entry.get() for key, entry in entries.items()}
 
-    # Validation (dynamic missing fields)
-    missing_fields = [field for field, value in data.items() if not value]
-    if missing_fields:
-        field_labels = {
-            "website": "Website",
-            "email": "Email/Username",
-            "password": "Password"
-        }
+    # Validation
+    missing = [field for field, val in data.items() if not val]
+    if missing:
+        labels = {"website": "Website", "email": "Email/Username", "password": "Password"}
         msg = "The following field(s) cannot be empty:\n" + "\n".join(
-            f"- {field_labels[field]}" for field in missing_fields
+            f"- {labels[field]}" for field in missing
         )
-        messagebox.showwarning(title="Input Error", message=msg)
+        messagebox.showwarning("Input Error", msg)
         return
 
     # Confirmation
-    ok_to_save = messagebox.askokcancel(
+    ok = messagebox.askokcancel(
         title=data["website"],
-        message=f"These are the details entered: \n"
-                f"Email: {data['email']}\n"
-                f"Password: {data['password']}\n\n"
-                "Is it ok to save?"
+        message=f"Email: {data['email']}\nPassword: {data['password']}\n\nSave this entry?"
     )
-
-    if not ok_to_save:
+    if not ok:
         return
 
-    # Save to file
-    with open("data.txt", "a") as file:
-        file.write(f'{data["website"]} | {data["email"]} | {data["password"]}\n')
+    # Save
+    site_key = normalize_site(data["website"])
+    new_data = {site_key: {"email": data["email"], "password": data["password"]}}
 
-    # Clear fields
+    try:
+        with open("data.json", "r") as file:
+            existing_data = json.load(file)
+    except (FileNotFoundError, json.JSONDecodeError):
+        existing_data = {}
+
+    existing_data.update(new_data)
+
+    with open("data.json", "w") as file:
+        json.dump(existing_data, file, indent=4)
+
+    # Clear inputs
     entries["website"].delete(0, END)
     entries["password"].delete(0, END)
-
     entries["email"].delete(0, END)
     entries["email"].insert(0, DEFAULT_EMAIL)
-
 
 # ---------------------------- UI SETUP ------------------------------- #
 window = tb.Window(themename="flatly")
@@ -91,7 +125,7 @@ tb.Label(window, text="Password:").grid(column=0, row=3, sticky="e", padx=10, pa
 
 # Entries
 web_input = tb.Entry(window, width=35, bootstyle="info")
-web_input.grid(column=1, row=1, columnspan=2, sticky="ew", pady=5, padx=15)
+web_input.grid(column=1, row=1, columnspan=1, sticky="ew", pady=5, padx=15)
 web_input.focus()
 
 email_input = tb.Entry(window, width=35, bootstyle="info")
@@ -101,21 +135,20 @@ email_input.insert(0, DEFAULT_EMAIL)
 pass_input = tb.Entry(window, bootstyle="info")
 pass_input.grid(column=1, row=3, sticky="ew", pady=5, padx=15)
 
-# Dict of entries for easy access
-entries = {
-    "website": web_input,
-    "email": email_input,
-    "password": pass_input
-}
+# Dict of entries
+entries = {"website": web_input, "email": email_input, "password": pass_input}
 
 # Buttons
+search_btn = tb.Button(window, text="Search", bootstyle="primary-outline", command=find_password)
+search_btn.grid(column=2, row=1, sticky="ew", padx=15)
+
 gen_pass = tb.Button(window, text="Generate Password", bootstyle="secondary-outline", command=generate_password)
 gen_pass.grid(column=2, row=3, sticky="ew", padx=15)
 
 add_pass = tb.Button(window, text="Add", bootstyle="success-outline", command=save)
 add_pass.grid(column=1, row=4, columnspan=2, sticky="ew", pady=15, padx=15)
 
-# Grid scaling for responsiveness
+# Grid scaling
 window.grid_columnconfigure(1, weight=1)
 window.grid_columnconfigure(2, weight=1)
 
